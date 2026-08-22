@@ -2,6 +2,11 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 const countries = [
   { code: "94", label: "🇱🇰 +94" }, { code: "91", label: "🇮🇳 +91" },
   { code: "44", label: "🇬🇧 +44" }, { code: "1", label: "🇺🇸 +1" },
@@ -13,7 +18,30 @@ export default function Home() {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { const saved = localStorage.getItem("quick-wa-country"); if (saved) setCountry(saved); }, []);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [showIosHelp, setShowIosHelp] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("quick-wa-country");
+    if (saved) setCountry(saved);
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+    const onInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onInstall);
+    return () => window.removeEventListener("beforeinstallprompt", onInstall);
+  }, []);
+
+  async function installApp() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+      return;
+    }
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent)) setShowIosHelp(true);
+  }
 
   function openWhatsApp(event: FormEvent) {
     event.preventDefault();
@@ -33,6 +61,11 @@ export default function Home() {
         <p className="eyebrow">Quick chat</p>
         <h1 id="app-title">Open WhatsApp</h1>
         <p className="intro">Message any number without saving it.</p>
+        <button className="install-button" type="button" onClick={installApp}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+          Install App
+        </button>
+        {showIosHelp && <p className="install-help">Tap Share in Safari, then choose <strong>Add to Home Screen</strong>.</p>}
         <form onSubmit={openWhatsApp}>
           <label htmlFor="phone">Phone number</label>
           <div className="phone-row">
@@ -42,7 +75,7 @@ export default function Home() {
           {error && <p className="error" role="alert">{error}</p>}
           <label htmlFor="message">Message <span>(optional)</span></label>
           <textarea id="message" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Type a message to send…" rows={3} />
-          <button type="submit">Open WhatsApp <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button className="open-button" type="submit">Open WhatsApp <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
         </form>
         <p className="privacy">No contacts or messages are stored.</p>
       </section>
